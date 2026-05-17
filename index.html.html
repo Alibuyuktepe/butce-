@@ -1,0 +1,1045 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#1D9E75">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Bütçe Takip</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%231D9E75'/%3E%3Ctext x='50' y='65' font-size='55' text-anchor='middle' fill='white' font-family='sans-serif'%3E₺%3C/text%3E%3C/svg%3E">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --bg: #f5f5f7;
+    --surface: #ffffff;
+    --surface-2: #f0f0f3;
+    --border: #e0e0e3;
+    --text: #1a1a1c;
+    --text-2: #6b6b70;
+    --text-3: #9a9aa0;
+    --primary: #1D9E75;
+    --success-bg: #e6f5ee;
+    --success-fg: #146e51;
+    --danger: #d4351c;
+    --danger-bg: #fcebe7;
+    --danger-fg: #a3270f;
+    --warning-bg: #fff5dd;
+    --warning-fg: #8a5800;
+    --accent: #D85A30;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f0f10;
+      --surface: #1c1c1e;
+      --surface-2: #2a2a2c;
+      --border: #3a3a3c;
+      --text: #f0f0f3;
+      --text-2: #a0a0a5;
+      --text-3: #6a6a70;
+      --success-bg: #133324;
+      --success-fg: #6fd6a3;
+      --danger-bg: #3b1814;
+      --danger-fg: #f08673;
+      --warning-bg: #3a2d10;
+      --warning-fg: #f0c870;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); font-size: 14px; }
+  body { padding-bottom: 80px; min-height: 100vh; }
+  button { font-family: inherit; cursor: pointer; }
+  input, select { font-family: inherit; font-size: 14px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); width: 100%; }
+  input:focus, select:focus { outline: 2px solid var(--primary); outline-offset: -1px; }
+  label { font-size: 12px; color: var(--text-2); display: block; margin-bottom: 4px; }
+
+  /* Header */
+  header { padding: 12px 16px 8px; position: sticky; top: 0; background: var(--bg); z-index: 10; }
+  .header-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .header-row h1 { font-size: 22px; margin: 0; font-weight: 600; }
+  .icon-btn { background: transparent; border: none; padding: 8px; color: var(--text-2); font-size: 22px; }
+
+  /* Net worth card */
+  .net-card { background: var(--surface-2); border-radius: 12px; padding: 14px; margin: 0 16px 12px; }
+  .net-card .label { font-size: 12px; color: var(--text-2); margin-bottom: 4px; }
+  .net-card .value { font-size: 26px; font-weight: 600; margin-bottom: 6px; }
+  .net-card .breakdown { display: flex; gap: 16px; font-size: 12px; color: var(--text-2); }
+  .net-card .breakdown strong { font-weight: 600; }
+  .text-success { color: var(--success-fg); }
+  .text-danger { color: var(--danger-fg); }
+
+  /* Tabs */
+  main { padding: 0 16px; }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  /* Bottom Nav */
+  .bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; background: var(--surface); border-top: 1px solid var(--border); display: flex; padding: 6px 0 calc(6px + env(safe-area-inset-bottom)); z-index: 100; }
+  .bottom-nav button { flex: 1; border: none; background: transparent; color: var(--text-3); padding: 6px 2px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10px; }
+  .bottom-nav button.active { color: var(--primary); }
+  .bottom-nav button svg { width: 22px; height: 22px; }
+
+  /* Cards */
+  .card { background: var(--surface); border-radius: 12px; padding: 14px; margin-bottom: 12px; border: 1px solid var(--border); }
+  .card-title { font-size: 13px; color: var(--text-2); margin: 0 0 10px; }
+
+  .summary-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+  .summary-card { padding: 12px; border-radius: 10px; }
+  .summary-card.green { background: var(--success-bg); }
+  .summary-card.red { background: var(--danger-bg); }
+  .summary-card.gray { background: var(--surface-2); }
+  .summary-card .lab { font-size: 12px; }
+  .summary-card.green .lab { color: var(--success-fg); }
+  .summary-card.red .lab { color: var(--danger-fg); }
+  .summary-card.gray .lab { color: var(--text-2); }
+  .summary-card .val { font-size: 18px; font-weight: 600; margin-top: 4px; }
+  .summary-card.green .val { color: var(--success-fg); }
+  .summary-card.red .val { color: var(--danger-fg); }
+  .summary-card.full { grid-column: span 2; }
+  .summary-card.full .val { font-size: 22px; }
+
+  /* Month picker */
+  .month-picker { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 4px 0 12px; }
+  .month-picker button { background: transparent; border: none; padding: 8px; color: var(--text); font-size: 22px; }
+  .month-picker .month-label { font-size: 16px; font-weight: 600; min-width: 140px; text-align: center; }
+
+  /* Type toggle */
+  .toggle { display: flex; background: var(--surface-2); border-radius: 8px; padding: 4px; margin-bottom: 14px; }
+  .toggle button { flex: 1; border: none; background: transparent; padding: 10px; border-radius: 6px; font-size: 14px; color: var(--text-2); font-weight: 500; }
+  .toggle button.active { background: var(--surface); }
+  .toggle button.active.expense { color: var(--danger-fg); }
+  .toggle button.active.income { color: var(--success-fg); }
+
+  /* Form */
+  .row { display: flex; gap: 8px; margin-bottom: 12px; }
+  .row .grow { flex: 3; }
+  .row .shrink { flex: 2; }
+  .form-group { margin-bottom: 12px; }
+  .primary-btn { width: 100%; background: var(--primary); color: white; border: none; padding: 14px; border-radius: 10px; font-size: 15px; font-weight: 600; }
+  .primary-btn:active { opacity: 0.85; }
+
+  /* List */
+  .day-group { margin-bottom: 14px; }
+  .day-header { display: flex; justify-content: space-between; padding: 0 4px 6px; font-size: 12px; color: var(--text-2); font-weight: 500; }
+  .day-header .day-sum-exp { color: var(--danger-fg); }
+  .day-header .day-sum-inc { color: var(--success-fg); }
+  .list-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .list-item { padding: 11px 12px; display: flex; align-items: center; gap: 10px; }
+  .list-item + .list-item { border-top: 1px solid var(--border); }
+  .li-main { flex: 1; min-width: 0; }
+  .li-cat { font-size: 14px; font-weight: 500; display: flex; align-items: baseline; gap: 6px; }
+  .li-time { font-size: 11px; color: var(--text-3); font-weight: normal; }
+  .li-note { font-size: 11px; color: var(--text-2); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .li-amount { text-align: right; }
+  .li-amount .main { font-size: 14px; font-weight: 600; }
+  .li-amount .sub { font-size: 10px; color: var(--text-3); margin-top: 1px; }
+  .li-del { background: transparent; border: none; padding: 4px; color: var(--text-3); font-size: 18px; line-height: 1; }
+
+  /* Upcoming */
+  .upcoming-item { display: flex; align-items: center; padding: 10px 12px; border-radius: 10px; margin-bottom: 6px; gap: 10px; }
+  .upcoming-item .ui-main { flex: 1; }
+  .upcoming-item .ui-name { font-size: 13px; font-weight: 500; }
+  .upcoming-item .ui-days { font-size: 11px; margin-top: 2px; }
+
+  /* Empty */
+  .empty { padding: 28px 16px; text-align: center; background: var(--surface-2); border-radius: 10px; color: var(--text-2); font-size: 13px; }
+
+  /* Modal */
+  .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 200; display: flex; align-items: flex-end; justify-content: center; }
+  .modal { background: var(--bg); border-radius: 16px 16px 0 0; width: 100%; max-width: 500px; max-height: 90vh; overflow-y: auto; padding: 16px; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+  .modal-title { font-size: 17px; font-weight: 600; margin: 4px 0 16px; }
+  .modal-actions { display: flex; gap: 8px; margin-top: 16px; }
+  .modal-actions button { flex: 1; padding: 12px; border-radius: 10px; font-size: 14px; font-weight: 500; border: none; }
+  .btn-cancel { background: var(--surface-2); color: var(--text); }
+  .btn-confirm { background: var(--primary); color: white; }
+  .btn-danger { background: var(--danger); color: white; }
+
+  /* Chart legend */
+  .legend { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; font-size: 11px; color: var(--text-2); }
+  .legend-dot { width: 10px; height: 10px; border-radius: 2px; display: inline-block; vertical-align: middle; margin-right: 4px; }
+
+  /* Rates screen */
+  .rate-row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .rate-row .rate-cur { width: 110px; font-weight: 500; }
+  .rate-row .rate-eq { font-size: 14px; }
+  .rate-row input { flex: 1; }
+  .rate-row .rate-unit { color: var(--text-2); }
+
+  .menu-list { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .menu-list button { width: 100%; background: transparent; border: none; padding: 14px 16px; text-align: left; font-size: 15px; color: var(--text); display: flex; align-items: center; gap: 12px; }
+  .menu-list button + button { border-top: 1px solid var(--border); }
+  .menu-list button.danger { color: var(--danger-fg); }
+  .menu-list svg { width: 20px; height: 20px; flex-shrink: 0; }
+
+  .info-box { background: var(--surface-2); border-radius: 8px; padding: 12px; display: flex; gap: 8px; margin-bottom: 16px; font-size: 12px; color: var(--text-2); }
+  .info-box svg { flex-shrink: 0; }
+
+  .snackbar { position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 24px; font-size: 13px; z-index: 300; opacity: 0; transition: opacity 0.2s; }
+  .snackbar.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-row">
+    <h1>Bütçe Takip</h1>
+    <button class="icon-btn" onclick="openMenu()" aria-label="Menü">⋮</button>
+  </div>
+</header>
+
+<div class="net-card">
+  <div class="label">◆ Net değer (varlık − borç)</div>
+  <div class="value" id="netWorth">₺0</div>
+  <div class="breakdown">
+    <span>Varlık: <strong class="text-success" id="totAssets">₺0</strong></span>
+    <span>Borç: <strong class="text-danger" id="totDebts">₺0</strong></span>
+  </div>
+</div>
+
+<main>
+  <!-- AY -->
+  <div id="tab-month" class="tab-content active">
+    <div class="month-picker">
+      <button onclick="changeMonth(-1)" aria-label="Önceki ay">‹</button>
+      <div class="month-label" id="monthLabel">—</div>
+      <button onclick="changeMonth(1)" aria-label="Sonraki ay">›</button>
+    </div>
+    <div class="summary-row">
+      <div class="summary-card green"><div class="lab">↓ Gelir</div><div class="val" id="mIncome">₺0</div></div>
+      <div class="summary-card red"><div class="lab">↑ Gider</div><div class="val" id="mExpense">₺0</div></div>
+      <div class="summary-card gray full"><div class="lab">Bu ay kalan</div><div class="val" id="mBalance">₺0</div></div>
+    </div>
+    <div id="upcomingSection"></div>
+    <div id="entriesSection"></div>
+  </div>
+
+  <!-- EKLE -->
+  <div id="tab-add" class="tab-content">
+    <div class="card">
+      <div class="toggle">
+        <button id="typeExpense" class="active expense" onclick="setType('expense')">Gider</button>
+        <button id="typeIncome" onclick="setType('income')">Gelir</button>
+      </div>
+      <div class="row">
+        <div class="grow">
+          <label>Tutar</label>
+          <input id="amountIn" type="number" inputmode="decimal" placeholder="0" style="font-size:18px; font-weight:500;">
+        </div>
+        <div class="shrink">
+          <label>Birim</label>
+          <select id="currencyIn"></select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Kategori</label>
+        <select id="categoryIn"></select>
+      </div>
+      <div class="form-group">
+        <label>Açıklama / Ne için?</label>
+        <input id="noteIn" type="text" placeholder="Örn: öğle yemeği, market...">
+      </div>
+      <div class="row">
+        <div class="grow">
+          <label>Tarih</label>
+          <input id="dateIn" type="date">
+        </div>
+        <div class="shrink">
+          <label>Saat</label>
+          <input id="timeIn" type="time">
+        </div>
+      </div>
+      <button class="primary-btn" onclick="saveEntry()">Kaydet</button>
+    </div>
+  </div>
+
+  <!-- VARLIK -->
+  <div id="tab-assets" class="tab-content">
+    <div class="card">
+      <p class="card-title">Yeni varlık</p>
+      <button class="primary-btn" onclick="openAddAsset()">+ Varlık ekle</button>
+    </div>
+    <div style="margin: 8px 4px;">Toplam: <strong class="text-success" id="assetTotal">₺0</strong></div>
+    <div id="assetsList"></div>
+  </div>
+
+  <!-- BORÇ -->
+  <div id="tab-debts" class="tab-content">
+    <div class="card">
+      <p class="card-title">Yeni borç</p>
+      <button class="primary-btn" onclick="openAddDebt()">+ Borç ekle</button>
+    </div>
+    <div style="margin: 8px 4px;">Toplam: <strong class="text-danger" id="debtTotal">₺0</strong></div>
+    <div id="debtsList"></div>
+  </div>
+
+  <!-- GRAFİK -->
+  <div id="tab-chart" class="tab-content">
+    <div class="month-picker">
+      <button onclick="changeChartMonth(-1)">‹</button>
+      <div class="month-label" id="chartMonthLabel">—</div>
+      <button onclick="changeChartMonth(1)">›</button>
+    </div>
+    <div class="card">
+      <p class="card-title">Kategoriye göre giderler</p>
+      <div class="legend" id="catLegend"></div>
+      <div style="height: 220px; position: relative;"><canvas id="catChart"></canvas></div>
+    </div>
+    <div class="card">
+      <p class="card-title">Günlük gider trendi</p>
+      <div style="height: 190px; position: relative;"><canvas id="dailyChart"></canvas></div>
+    </div>
+    <div class="card">
+      <p class="card-title">Varlık dağılımı</p>
+      <div class="legend" id="assetLegend"></div>
+      <div style="height: 200px; position: relative;"><canvas id="assetChart"></canvas></div>
+    </div>
+  </div>
+</main>
+
+<nav class="bottom-nav">
+  <button class="active" onclick="switchTab('month', this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>Ay</button>
+  <button onclick="switchTab('add', this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>Ekle</button>
+  <button onclick="switchTab('assets', this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 12V8H6a2 2 0 0 1-2-2c0-1.1.9-2 2-2h12v4"/><path d="M4 6v12a2 2 0 0 0 2 2h14v-4"/><path d="M18 12a2 2 0 0 0 0 4h4v-4z"/></svg>Varlık</button>
+  <button onclick="switchTab('debts', this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>Borç</button>
+  <button onclick="switchTab('chart', this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>Grafik</button>
+</nav>
+
+<div id="modalRoot"></div>
+<div id="snackbar" class="snackbar"></div>
+
+<script>
+// ============================================================
+// DATA / STATE
+// ============================================================
+const CURRENCIES = ['TL', 'USD', 'EUR', 'GBP', 'Altın (gr)', 'Çeyrek altın'];
+const EXPENSE_CATS = ['Yemek', 'Market', 'Ulaşım', 'Fatura', 'Kira', 'Eğlence', 'Sağlık', 'Giyim', 'Eğitim', 'Teknoloji', 'Diğer'];
+const INCOME_CATS = ['Maaş', 'Freelance', 'Burs', 'Satış', 'Hediye', 'Diğer'];
+const COLORS = ['#7F77DD','#1D9E75','#D85A30','#D4537E','#378ADD','#BA7517','#E24B4A','#888780','#639922','#534AB7','#5F5E5A'];
+const DEFAULT_RATES = { 'TL': 1, 'USD': 39, 'EUR': 42, 'GBP': 49, 'Altın (gr)': 4500, 'Çeyrek altın': 7800 };
+
+const STORE_KEY = 'butce_v1';
+
+let state = {
+  entries: [],   // {id, type, amount, currency, category, note, dateTime}
+  assets: [],    // {id, name, amount, currency}
+  debts: [],     // {id, name, amount, currency, dueDate, note}
+  rates: {...DEFAULT_RATES}
+};
+
+let viewState = {
+  type: 'expense',
+  monthOffset: 0,         // ay tabı için (0 = bu ay)
+  chartMonthOffset: 0,    // grafik tabı için
+  charts: { cat: null, daily: null, asset: null }
+};
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      state.entries = parsed.entries || [];
+      state.assets = parsed.assets || [];
+      state.debts = parsed.debts || [];
+      state.rates = { ...DEFAULT_RATES, ...(parsed.rates || {}) };
+    }
+  } catch (e) { console.error('Load error', e); }
+}
+function saveState() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
+  catch (e) { alert('Kaydetme hatası: ' + e.message); }
+}
+
+// ============================================================
+// UTILS
+// ============================================================
+function toTL(amount, currency) { return amount * (state.rates[currency] || 1); }
+
+function fmtTL(n) {
+  const r = Math.round(n);
+  const sign = r < 0 ? '-' : '';
+  return sign + '₺' + Math.abs(r).toLocaleString('tr-TR');
+}
+function fmtNative(amount, currency) {
+  const n = Math.round(amount * 100) / 100;
+  const s = n.toLocaleString('tr-TR');
+  if (currency === 'TL') return '₺' + s;
+  if (currency === 'USD') return '$' + s;
+  if (currency === 'EUR') return '€' + s;
+  if (currency === 'GBP') return '£' + s;
+  return s + ' ' + currency;
+}
+
+const MONTHS = ['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
+const WEEKDAYS_SHORT = ['Paz','Pzt','Sal','Çar','Per','Cum','Cmt'];
+
+function todayISO() {
+  const d = new Date();
+  const y = d.getFullYear(), m = String(d.getMonth()+1).padStart(2,'0'), day = String(d.getDate()).padStart(2,'0');
+  return `${y}-${m}-${day}`;
+}
+function nowTime() {
+  const d = new Date();
+  return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+}
+function monthKeyFor(date) {
+  const d = new Date(date);
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+}
+function getMonthForOffset(offset) {
+  const d = new Date();
+  d.setDate(1);
+  d.setMonth(d.getMonth() + offset);
+  return d;
+}
+function fmtMonth(d) { return MONTHS[d.getMonth()] + ' ' + d.getFullYear(); }
+function daysBetween(d1, d2) {
+  const ms = 1000*60*60*24;
+  const a = new Date(d1.getFullYear(), d1.getMonth(), d1.getDate());
+  const b = new Date(d2.getFullYear(), d2.getMonth(), d2.getDate());
+  return Math.round((a - b) / ms);
+}
+
+function snack(msg) {
+  const el = document.getElementById('snackbar');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 1500);
+}
+
+// ============================================================
+// TAB SWITCHING
+// ============================================================
+function switchTab(name, btn) {
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  document.querySelectorAll('.bottom-nav button').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  window.scrollTo(0, 0);
+  if (name === 'chart') renderCharts();
+  if (name === 'assets') renderAssets();
+  if (name === 'debts') renderDebts();
+  if (name === 'month') renderMonth();
+}
+
+// ============================================================
+// POPULATORS
+// ============================================================
+function populateSelect(el, list) {
+  el.innerHTML = list.map(v => `<option value="${v}">${v}</option>`).join('');
+}
+
+// ============================================================
+// ADD ENTRY
+// ============================================================
+function setType(t) {
+  viewState.type = t;
+  document.getElementById('typeExpense').classList.toggle('active', t === 'expense');
+  document.getElementById('typeIncome').classList.toggle('active', t === 'income');
+  const catSel = document.getElementById('categoryIn');
+  populateSelect(catSel, t === 'expense' ? EXPENSE_CATS : INCOME_CATS);
+}
+
+function saveEntry() {
+  const amountStr = document.getElementById('amountIn').value.trim().replace(',', '.');
+  const amount = parseFloat(amountStr);
+  if (!amount || amount <= 0) { alert('Geçerli bir tutar gir'); return; }
+  const date = document.getElementById('dateIn').value || todayISO();
+  const time = document.getElementById('timeIn').value || nowTime();
+  const dt = new Date(`${date}T${time}:${String(new Date().getSeconds()).padStart(2,'0')}`);
+  state.entries.push({
+    id: Date.now().toString() + Math.random().toString(36).slice(2,6),
+    type: viewState.type,
+    amount,
+    currency: document.getElementById('currencyIn').value,
+    category: document.getElementById('categoryIn').value,
+    note: document.getElementById('noteIn').value.trim(),
+    dateTime: dt.toISOString()
+  });
+  saveState();
+  document.getElementById('amountIn').value = '';
+  document.getElementById('noteIn').value = '';
+  document.getElementById('dateIn').value = todayISO();
+  document.getElementById('timeIn').value = nowTime();
+  updateAll();
+  snack('✓ Kaydedildi');
+}
+
+// ============================================================
+// MONTH TAB RENDER
+// ============================================================
+function changeMonth(delta) {
+  viewState.monthOffset += delta;
+  renderMonth();
+}
+
+function renderMonth() {
+  const monthDate = getMonthForOffset(viewState.monthOffset);
+  document.getElementById('monthLabel').textContent = fmtMonth(monthDate);
+
+  const mk = monthKeyFor(monthDate);
+  const entries = state.entries.filter(e => monthKeyFor(new Date(e.dateTime)) === mk);
+
+  let income = 0, expense = 0;
+  for (const e of entries) {
+    const v = toTL(e.amount, e.currency);
+    if (e.type === 'income') income += v; else expense += v;
+  }
+  document.getElementById('mIncome').textContent = fmtTL(income);
+  document.getElementById('mExpense').textContent = fmtTL(expense);
+  const balance = income - expense;
+  const balEl = document.getElementById('mBalance');
+  balEl.textContent = fmtTL(balance);
+  balEl.style.color = balance >= 0 ? 'var(--success-fg)' : 'var(--danger-fg)';
+
+  // Upcoming debts (30 days)
+  const today = new Date();
+  const upcoming = state.debts
+    .filter(d => d.dueDate)
+    .map(d => ({...d, days: daysBetween(new Date(d.dueDate), today)}))
+    .filter(d => d.days <= 30)
+    .sort((a,b) => a.days - b.days);
+
+  const upSec = document.getElementById('upcomingSection');
+  if (upcoming.length === 0) upSec.innerHTML = '';
+  else {
+    let html = '<p class="card-title" style="margin: 4px 4px 6px;">🔔 Yaklaşan ödemeler</p>';
+    for (const d of upcoming) {
+      let cls, label;
+      if (d.days < 0) { cls = 'red'; label = `${-d.days} gün gecikti`; }
+      else if (d.days === 0) { cls = 'red'; label = 'Bugün'; }
+      else if (d.days <= 3) { cls = 'warning'; label = `${d.days} gün kaldı`; }
+      else { cls = 'gray'; label = `${d.days} gün kaldı`; }
+      const bg = cls === 'red' ? 'var(--danger-bg)' : cls === 'warning' ? 'var(--warning-bg)' : 'var(--surface-2)';
+      const fg = cls === 'red' ? 'var(--danger-fg)' : cls === 'warning' ? 'var(--warning-fg)' : 'var(--text-2)';
+      html += `<div class="upcoming-item" style="background: ${bg};">
+        <div class="ui-main">
+          <div class="ui-name">${escapeHtml(d.name)}</div>
+          <div class="ui-days" style="color: ${fg};">${label}</div>
+        </div>
+        <div style="font-weight: 600; font-size: 14px;">${fmtNative(d.amount, d.currency)}</div>
+      </div>`;
+    }
+    upSec.innerHTML = html;
+  }
+
+  // Entries
+  const sec = document.getElementById('entriesSection');
+  if (entries.length === 0) {
+    sec.innerHTML = '<div class="empty">Bu ay henüz kayıt yok</div>';
+    return;
+  }
+  // Group by day
+  const byDay = {};
+  for (const e of entries) {
+    const d = new Date(e.dateTime);
+    const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    (byDay[key] = byDay[key] || []).push(e);
+  }
+  const sortedDays = Object.keys(byDay).sort().reverse();
+  let html = '<p class="card-title" style="margin: 16px 4px 8px;">Kayıtlar</p>';
+  for (const dayKey of sortedDays) {
+    const items = byDay[dayKey].sort((a,b) => b.dateTime.localeCompare(a.dateTime));
+    const d = new Date(dayKey);
+    const dayLabel = `${d.getDate()} ${MONTHS[d.getMonth()]}, ${WEEKDAYS_SHORT[d.getDay()]}`;
+    let dInc = 0, dExp = 0;
+    for (const e of items) {
+      const v = toTL(e.amount, e.currency);
+      if (e.type === 'income') dInc += v; else dExp += v;
+    }
+    html += `<div class="day-group">
+      <div class="day-header">
+        <span>${dayLabel}</span>
+        <span>
+          ${dExp > 0 ? `<span class="day-sum-exp">-${fmtTL(dExp)}</span>` : ''}
+          ${dInc > 0 && dExp > 0 ? ' · ' : ''}
+          ${dInc > 0 ? `<span class="day-sum-inc">+${fmtTL(dInc)}</span>` : ''}
+        </span>
+      </div>
+      <div class="list-card">`;
+    for (const e of items) {
+      const isExp = e.type === 'expense';
+      const sign = isExp ? '-' : '+';
+      const color = isExp ? 'var(--danger-fg)' : 'var(--success-fg)';
+      const dt = new Date(e.dateTime);
+      const time = `${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}`;
+      html += `<div class="list-item">
+        <div class="li-main">
+          <div class="li-cat">${escapeHtml(e.category)} <span class="li-time">${time}</span></div>
+          ${e.note ? `<div class="li-note">${escapeHtml(e.note)}</div>` : ''}
+        </div>
+        <div class="li-amount">
+          <div class="main" style="color: ${color};">${sign}${fmtNative(e.amount, e.currency)}</div>
+          ${e.currency !== 'TL' ? `<div class="sub">${sign}${fmtTL(toTL(e.amount, e.currency))}</div>` : ''}
+        </div>
+        <button class="li-del" onclick="deleteEntry('${e.id}')" aria-label="Sil">×</button>
+      </div>`;
+    }
+    html += `</div></div>`;
+  }
+  sec.innerHTML = html;
+}
+
+function deleteEntry(id) {
+  if (!confirm('Bu kaydı silmek istediğine emin misin?')) return;
+  state.entries = state.entries.filter(e => e.id !== id);
+  saveState();
+  updateAll();
+}
+
+// ============================================================
+// ASSETS
+// ============================================================
+function openAddAsset() {
+  showModal({
+    title: 'Varlık ekle',
+    body: `
+      <div class="form-group">
+        <label>İsim</label>
+        <input id="m-asset-name" type="text" placeholder="Banka hesabı, Cüzdan, Altın...">
+      </div>
+      <div class="row">
+        <div class="grow"><label>Miktar</label><input id="m-asset-amount" type="number" inputmode="decimal" placeholder="0"></div>
+        <div class="shrink"><label>Birim</label><select id="m-asset-currency">${CURRENCIES.map(c => `<option>${c}</option>`).join('')}</select></div>
+      </div>
+    `,
+    onConfirm: () => {
+      const name = document.getElementById('m-asset-name').value.trim();
+      const amt = parseFloat(document.getElementById('m-asset-amount').value.replace(',', '.'));
+      const cur = document.getElementById('m-asset-currency').value;
+      if (!name) { alert('İsim gir'); return false; }
+      if (!amt || amt <= 0) { alert('Geçerli miktar gir'); return false; }
+      state.assets.push({ id: Date.now().toString(), name, amount: amt, currency: cur });
+      saveState();
+      updateAll();
+      return true;
+    }
+  });
+  setTimeout(() => document.getElementById('m-asset-name')?.focus(), 50);
+}
+
+function deleteAsset(id) {
+  const a = state.assets.find(x => x.id === id);
+  if (!confirm(`"${a.name}" silinsin mi?`)) return;
+  state.assets = state.assets.filter(x => x.id !== id);
+  saveState();
+  updateAll();
+}
+
+function renderAssets() {
+  const list = document.getElementById('assetsList');
+  const total = state.assets.reduce((s,a) => s + toTL(a.amount, a.currency), 0);
+  document.getElementById('assetTotal').textContent = fmtTL(total);
+  if (state.assets.length === 0) {
+    list.innerHTML = '<div class="empty">Henüz varlık eklenmedi</div>';
+    return;
+  }
+  let html = '<div class="list-card">';
+  for (const a of state.assets) {
+    const tl = toTL(a.amount, a.currency);
+    html += `<div class="list-item">
+      <div class="li-main">
+        <div class="li-cat">${escapeHtml(a.name)}</div>
+        <div class="li-note">${fmtNative(a.amount, a.currency)}${a.currency !== 'TL' ? ' · ≈ ' + fmtTL(tl) : ''}</div>
+      </div>
+      <button class="li-del" onclick="deleteAsset('${a.id}')" aria-label="Sil">×</button>
+    </div>`;
+  }
+  html += '</div>';
+  list.innerHTML = html;
+}
+
+// ============================================================
+// DEBTS
+// ============================================================
+function openAddDebt() {
+  showModal({
+    title: 'Borç ekle',
+    body: `
+      <div class="form-group">
+        <label>Borç adı / Kime?</label>
+        <input id="m-debt-name" type="text" placeholder="Kredi kartı, Ahmet'e...">
+      </div>
+      <div class="row">
+        <div class="grow"><label>Miktar</label><input id="m-debt-amount" type="number" inputmode="decimal" placeholder="0"></div>
+        <div class="shrink"><label>Birim</label><select id="m-debt-currency">${CURRENCIES.map(c => `<option>${c}</option>`).join('')}</select></div>
+      </div>
+      <div class="form-group">
+        <label>Ödeme tarihi</label>
+        <input id="m-debt-due" type="date">
+      </div>
+      <div class="form-group">
+        <label>Not (opsiyonel)</label>
+        <input id="m-debt-note" type="text" placeholder="Detay...">
+      </div>
+    `,
+    onConfirm: () => {
+      const name = document.getElementById('m-debt-name').value.trim();
+      const amt = parseFloat(document.getElementById('m-debt-amount').value.replace(',', '.'));
+      const cur = document.getElementById('m-debt-currency').value;
+      const due = document.getElementById('m-debt-due').value;
+      const note = document.getElementById('m-debt-note').value.trim();
+      if (!name) { alert('İsim gir'); return false; }
+      if (!amt || amt <= 0) { alert('Geçerli miktar gir'); return false; }
+      state.debts.push({
+        id: Date.now().toString(),
+        name, amount: amt, currency: cur,
+        dueDate: due || null,
+        note
+      });
+      saveState();
+      updateAll();
+      return true;
+    }
+  });
+  setTimeout(() => document.getElementById('m-debt-name')?.focus(), 50);
+}
+
+function deleteDebt(id) {
+  const d = state.debts.find(x => x.id === id);
+  if (!confirm(`"${d.name}" silinsin mi?`)) return;
+  state.debts = state.debts.filter(x => x.id !== id);
+  saveState();
+  updateAll();
+}
+
+function renderDebts() {
+  const list = document.getElementById('debtsList');
+  const total = state.debts.reduce((s,d) => s + toTL(d.amount, d.currency), 0);
+  document.getElementById('debtTotal').textContent = fmtTL(total);
+  if (state.debts.length === 0) {
+    list.innerHTML = '<div class="empty">Henüz borç eklenmedi</div>';
+    return;
+  }
+  const sorted = [...state.debts].sort((a,b) => {
+    if (!a.dueDate && !b.dueDate) return 0;
+    if (!a.dueDate) return 1;
+    if (!b.dueDate) return -1;
+    return a.dueDate.localeCompare(b.dueDate);
+  });
+  const today = new Date();
+  let html = '<div class="list-card">';
+  for (const d of sorted) {
+    const tl = toTL(d.amount, d.currency);
+    let dueLabel = 'Ödeme tarihi yok', dueColor = 'var(--text-3)';
+    if (d.dueDate) {
+      const days = daysBetween(new Date(d.dueDate), today);
+      const dueObj = new Date(d.dueDate);
+      const dateStr = `${dueObj.getDate()} ${MONTHS[dueObj.getMonth()]} ${dueObj.getFullYear()}`;
+      if (days < 0) { dueLabel = `${dateStr} · ${-days} gün gecikti`; dueColor = 'var(--danger-fg)'; }
+      else if (days === 0) { dueLabel = `${dateStr} · Bugün`; dueColor = 'var(--danger-fg)'; }
+      else if (days <= 7) { dueLabel = `${dateStr} · ${days} gün kaldı`; dueColor = 'var(--warning-fg)'; }
+      else { dueLabel = `${dateStr} · ${days} gün kaldı`; dueColor = 'var(--text-2)'; }
+    }
+    html += `<div class="list-item">
+      <div class="li-main">
+        <div class="li-cat">${escapeHtml(d.name)}</div>
+        <div class="li-note" style="color: ${dueColor};">📅 ${dueLabel}</div>
+        ${d.note ? `<div class="li-note">${escapeHtml(d.note)}</div>` : ''}
+      </div>
+      <div class="li-amount">
+        <div class="main text-danger">${fmtNative(d.amount, d.currency)}</div>
+        ${d.currency !== 'TL' ? `<div class="sub">≈ ${fmtTL(tl)}</div>` : ''}
+      </div>
+      <button class="li-del" onclick="deleteDebt('${d.id}')" aria-label="Sil">×</button>
+    </div>`;
+  }
+  html += '</div>';
+  list.innerHTML = html;
+}
+
+// ============================================================
+// CHARTS
+// ============================================================
+function changeChartMonth(delta) {
+  viewState.chartMonthOffset += delta;
+  renderCharts();
+}
+
+function renderCharts() {
+  const monthDate = getMonthForOffset(viewState.chartMonthOffset);
+  document.getElementById('chartMonthLabel').textContent = fmtMonth(monthDate);
+
+  const mk = monthKeyFor(monthDate);
+  const monthExp = state.entries.filter(e =>
+    monthKeyFor(new Date(e.dateTime)) === mk && e.type === 'expense'
+  );
+
+  // Category pie
+  const byCat = {};
+  for (const e of monthExp) byCat[e.category] = (byCat[e.category] || 0) + toTL(e.amount, e.currency);
+  const catEntries = Object.entries(byCat).sort((a,b) => b[1] - a[1]);
+  const catTotal = catEntries.reduce((s,e) => s + e[1], 0);
+
+  const catLegend = document.getElementById('catLegend');
+  catLegend.innerHTML = catEntries.length === 0 ? '<span style="color: var(--text-3);">Veri yok</span>' :
+    catEntries.map(([c,v], i) => `<span><span class="legend-dot" style="background:${COLORS[i%COLORS.length]};"></span>${escapeHtml(c)} ${Math.round(v/catTotal*100)}%</span>`).join('');
+
+  if (viewState.charts.cat) viewState.charts.cat.destroy();
+  viewState.charts.cat = new Chart(document.getElementById('catChart'), {
+    type: 'doughnut',
+    data: {
+      labels: catEntries.map(e => e[0]),
+      datasets: [{ data: catEntries.map(e => e[1]), backgroundColor: catEntries.map((_,i) => COLORS[i%COLORS.length]), borderWidth: 2, borderColor: getComputedStyle(document.body).getPropertyValue('--surface') }]
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => ctx.label + ': ' + fmtTL(ctx.parsed) } } } }
+  });
+
+  // Daily bar
+  const daysInMonth = new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 0).getDate();
+  const daily = new Array(daysInMonth).fill(0);
+  for (const e of monthExp) {
+    const day = new Date(e.dateTime).getDate();
+    daily[day-1] += toTL(e.amount, e.currency);
+  }
+  if (viewState.charts.daily) viewState.charts.daily.destroy();
+  viewState.charts.daily = new Chart(document.getElementById('dailyChart'), {
+    type: 'bar',
+    data: { labels: daily.map((_,i) => (i+1).toString()), datasets: [{ data: daily, backgroundColor: '#D85A30', borderRadius: 2 }] },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => fmtTL(ctx.parsed.y) } } },
+      scales: {
+        x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true, font: { size: 9 } } },
+        y: { ticks: { callback: v => '₺' + Math.round(v), font: { size: 9 } }, grid: { color: 'rgba(128,128,128,0.1)' } }
+      }
+    }
+  });
+
+  // Asset pie
+  const assetEntries = state.assets.map(a => [a.name, toTL(a.amount, a.currency)]);
+  const assetTotal = assetEntries.reduce((s,e) => s + e[1], 0);
+  const assetLegend = document.getElementById('assetLegend');
+  assetLegend.innerHTML = assetEntries.length === 0 ? '<span style="color: var(--text-3);">Varlık yok</span>' :
+    assetEntries.map(([c,v], i) => `<span><span class="legend-dot" style="background:${COLORS[i%COLORS.length]};"></span>${escapeHtml(c)} ${Math.round(v/assetTotal*100)}%</span>`).join('');
+
+  if (viewState.charts.asset) viewState.charts.asset.destroy();
+  viewState.charts.asset = new Chart(document.getElementById('assetChart'), {
+    type: 'doughnut',
+    data: {
+      labels: assetEntries.map(e => e[0]),
+      datasets: [{ data: assetEntries.map(e => e[1]), backgroundColor: assetEntries.map((_,i) => COLORS[i%COLORS.length]), borderWidth: 2, borderColor: getComputedStyle(document.body).getPropertyValue('--surface') }]
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => ctx.label + ': ' + fmtTL(ctx.parsed) } } } }
+  });
+}
+
+// ============================================================
+// MENU & RATES & EXPORT
+// ============================================================
+function openMenu() {
+  showModal({
+    title: 'Menü',
+    body: `
+      <div class="menu-list">
+        <button onclick="closeModal(); openRates();">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 3h5v5"/><path d="M21 3l-7 7"/><path d="M8 21H3v-5"/><path d="M3 21l7-7"/></svg>
+          Kurları düzenle
+        </button>
+        <button onclick="closeModal(); exportExcel();">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          Excel olarak indir
+        </button>
+        <button class="danger" onclick="closeModal(); clearAll();">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-2 14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L5 6"/></svg>
+          Tüm verileri sil
+        </button>
+      </div>
+    `,
+    noActions: true
+  });
+}
+
+function openRates() {
+  let html = `<div class="info-box">
+    <span>ℹ️</span>
+    <span>Tüm tutarlar TL üzerinden hesaplanır. Birim başına TL değerini gir. İnternete bakmadığı için kurları periyodik olarak güncellemen iyi olur.</span>
+  </div>`;
+  for (const c of CURRENCIES) {
+    if (c === 'TL') continue;
+    html += `<div class="rate-row">
+      <span class="rate-cur">1 ${c}</span>
+      <span class="rate-eq">=</span>
+      <input type="number" inputmode="decimal" data-rate="${c}" value="${state.rates[c] || DEFAULT_RATES[c]}">
+      <span class="rate-unit">TL</span>
+    </div>`;
+  }
+  showModal({
+    title: 'Kurlar',
+    body: html,
+    onConfirm: () => {
+      let updated = 0;
+      document.querySelectorAll('[data-rate]').forEach(inp => {
+        const v = parseFloat(inp.value.replace(',', '.'));
+        if (v > 0) { state.rates[inp.dataset.rate] = v; updated++; }
+      });
+      saveState();
+      updateAll();
+      snack(`${updated} kur güncellendi`);
+      return true;
+    },
+    confirmLabel: 'Kaydet'
+  });
+}
+
+function exportExcel() {
+  if (state.entries.length === 0 && state.assets.length === 0 && state.debts.length === 0) {
+    alert('Dışa aktarılacak veri yok');
+    return;
+  }
+  const wb = XLSX.utils.book_new();
+
+  // İşlemler
+  const sortedEntries = [...state.entries].sort((a,b) => a.dateTime.localeCompare(b.dateTime));
+  const islemData = [['ID','Tarih','Saat','Tam Zaman','Tür','Kategori','Tutar','Birim','TL Karşılığı','Açıklama']];
+  let totInc = 0, totExp = 0;
+  for (const e of sortedEntries) {
+    const dt = new Date(e.dateTime);
+    const tarih = `${String(dt.getDate()).padStart(2,'0')}.${String(dt.getMonth()+1).padStart(2,'0')}.${dt.getFullYear()}`;
+    const saat = `${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}:${String(dt.getSeconds()).padStart(2,'0')}`;
+    const tamZaman = `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')} ${saat}`;
+    const tl = toTL(e.amount, e.currency);
+    if (e.type === 'income') totInc += tl; else totExp += tl;
+    islemData.push([e.id, tarih, saat, tamZaman, e.type === 'income' ? 'Gelir' : 'Gider', e.category, e.amount, e.currency, Math.round(tl*100)/100, e.note || '']);
+  }
+  islemData.push([]);
+  islemData.push(['','','','','TOPLAM','','','Gelir (TL)', Math.round(totInc*100)/100, '']);
+  islemData.push(['','','','','TOPLAM','','','Gider (TL)', Math.round(totExp*100)/100, '']);
+  islemData.push(['','','','','TOPLAM','','','Net (TL)', Math.round((totInc-totExp)*100)/100, '']);
+  const ws1 = XLSX.utils.aoa_to_sheet(islemData);
+  ws1['!cols'] = [{wch:15},{wch:12},{wch:10},{wch:20},{wch:8},{wch:14},{wch:10},{wch:14},{wch:14},{wch:30}];
+  XLSX.utils.book_append_sheet(wb, ws1, 'İşlemler');
+
+  // Varlıklar
+  const varlikData = [['ID','İsim','Miktar','Birim','TL Karşılığı']];
+  let totAssets = 0;
+  for (const a of state.assets) {
+    const tl = toTL(a.amount, a.currency);
+    totAssets += tl;
+    varlikData.push([a.id, a.name, a.amount, a.currency, Math.round(tl*100)/100]);
+  }
+  varlikData.push([]);
+  varlikData.push(['','TOPLAM','','TL', Math.round(totAssets*100)/100]);
+  const ws2 = XLSX.utils.aoa_to_sheet(varlikData);
+  ws2['!cols'] = [{wch:15},{wch:25},{wch:12},{wch:14},{wch:14}];
+  XLSX.utils.book_append_sheet(wb, ws2, 'Varlıklar');
+
+  // Borçlar
+  const borcData = [['ID','İsim','Miktar','Birim','TL Karşılığı','Ödeme Tarihi','Not']];
+  let totDebts = 0;
+  for (const d of state.debts) {
+    const tl = toTL(d.amount, d.currency);
+    totDebts += tl;
+    const dueStr = d.dueDate ? (() => {
+      const dd = new Date(d.dueDate);
+      return `${String(dd.getDate()).padStart(2,'0')}.${String(dd.getMonth()+1).padStart(2,'0')}.${dd.getFullYear()}`;
+    })() : '';
+    borcData.push([d.id, d.name, d.amount, d.currency, Math.round(tl*100)/100, dueStr, d.note || '']);
+  }
+  borcData.push([]);
+  borcData.push(['','TOPLAM','','TL', Math.round(totDebts*100)/100, '', '']);
+  const ws3 = XLSX.utils.aoa_to_sheet(borcData);
+  ws3['!cols'] = [{wch:15},{wch:25},{wch:12},{wch:14},{wch:14},{wch:14},{wch:25}];
+  XLSX.utils.book_append_sheet(wb, ws3, 'Borçlar');
+
+  // Kurlar
+  const kurData = [['Birim','1 Birim = TL']];
+  for (const c of CURRENCIES) kurData.push([c, state.rates[c] || DEFAULT_RATES[c]]);
+  const ws4 = XLSX.utils.aoa_to_sheet(kurData);
+  XLSX.utils.book_append_sheet(wb, ws4, 'Kurlar');
+
+  // Özet
+  const now = new Date();
+  const ts = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}`;
+  const ozetData = [
+    ['Bütçe Takip Raporu'],
+    ['Oluşturma', ts],
+    [],
+    ['Toplam Varlık (TL)', Math.round(totAssets*100)/100],
+    ['Toplam Borç (TL)', Math.round(totDebts*100)/100],
+    ['Net Değer (TL)', Math.round((totAssets-totDebts)*100)/100],
+    [],
+    ['İşlem Sayısı', state.entries.length],
+    ['Varlık Sayısı', state.assets.length],
+    ['Borç Sayısı', state.debts.length],
+  ];
+  const ws5 = XLSX.utils.aoa_to_sheet(ozetData);
+  ws5['!cols'] = [{wch:25},{wch:25}];
+  XLSX.utils.book_append_sheet(wb, ws5, 'Özet');
+
+  const stamp = `${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}_${String(now.getHours()).padStart(2,'0')}${String(now.getMinutes()).padStart(2,'0')}${String(now.getSeconds()).padStart(2,'0')}`;
+  XLSX.writeFile(wb, `butce_${stamp}.xlsx`);
+  snack('Excel indirildi');
+}
+
+function clearAll() {
+  if (!confirm('TÜM verileri sil? (İşlemler, varlıklar, borçlar) Kurlar korunur.')) return;
+  state.entries = []; state.assets = []; state.debts = [];
+  saveState();
+  updateAll();
+  snack('Tüm veriler silindi');
+}
+
+// ============================================================
+// MODAL
+// ============================================================
+function showModal({ title, body, onConfirm, confirmLabel = 'Kaydet', noActions = false }) {
+  const root = document.getElementById('modalRoot');
+  root.innerHTML = `<div class="modal-backdrop" onclick="if(event.target===this)closeModal()">
+    <div class="modal">
+      <div class="modal-title">${title}</div>
+      <div>${body}</div>
+      ${noActions ? '<div style="height:8px"></div><button class="primary-btn" onclick="closeModal()">Kapat</button>' : `<div class="modal-actions">
+        <button class="btn-cancel" onclick="closeModal()">İptal</button>
+        <button class="btn-confirm" id="modal-confirm">${confirmLabel}</button>
+      </div>`}
+    </div>
+  </div>`;
+  if (!noActions) {
+    document.getElementById('modal-confirm').onclick = () => {
+      const result = onConfirm ? onConfirm() : true;
+      if (result !== false) closeModal();
+    };
+  }
+}
+function closeModal() { document.getElementById('modalRoot').innerHTML = ''; }
+
+// ============================================================
+// UPDATE ALL
+// ============================================================
+function updateAll() {
+  const totA = state.assets.reduce((s,a) => s + toTL(a.amount, a.currency), 0);
+  const totD = state.debts.reduce((s,d) => s + toTL(d.amount, d.currency), 0);
+  document.getElementById('totAssets').textContent = fmtTL(totA);
+  document.getElementById('totDebts').textContent = fmtTL(totD);
+  const net = totA - totD;
+  const nw = document.getElementById('netWorth');
+  nw.textContent = fmtTL(net);
+  nw.style.color = net >= 0 ? 'var(--text)' : 'var(--danger-fg)';
+  renderMonth();
+  if (document.getElementById('tab-chart').classList.contains('active')) renderCharts();
+  if (document.getElementById('tab-assets').classList.contains('active')) renderAssets();
+  if (document.getElementById('tab-debts').classList.contains('active')) renderDebts();
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+// ============================================================
+// INIT
+// ============================================================
+function init() {
+  loadState();
+  populateSelect(document.getElementById('currencyIn'), CURRENCIES);
+  populateSelect(document.getElementById('categoryIn'), EXPENSE_CATS);
+  document.getElementById('dateIn').value = todayISO();
+  document.getElementById('timeIn').value = nowTime();
+  updateAll();
+}
+init();
+</script>
+</body>
+</html>
